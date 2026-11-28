@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1a0e1f">
+<title>Action ou Vérité à deux</title>
+<meta property="og:title" content="Action ou Vérité à deux 💞">
+<meta property="og:description" content="Une invitation à jouer, rien que nous deux.">
+<style>
+:root{--bg:#1a0e1f;--card:#2b1833;--txt:#fff4f8;--mut:#c5a9bd;--pink:#ff4f87;--blue:#4fa8ff;--gold:#ffc857}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:radial-gradient(circle at top,#47204a,var(--bg) 60%) fixed;color:var(--txt);font:16px/1.45 system-ui,sans-serif;min-height:100vh}
+main{max-width:460px;margin:auto;padding:18px 16px 40px}
+h1{text-align:center;font-size:1.65rem;margin:8px 0 4px}h2{font-size:1.15rem;margin-bottom:8px}
+.sub{text-align:center;color:var(--mut);margin-bottom:16px}
+.box{background:var(--card);border-radius:18px;padding:16px;margin-bottom:12px;border:1px solid #ffffff14}
+input,textarea{width:100%;padding:13px;border-radius:12px;border:1px solid #ffffff30;background:#00000040;color:var(--txt);font:inherit;margin-bottom:10px}
+button,.btn{display:block;width:100%;padding:14px;border:0;border-radius:14px;font:700 1rem system-ui;background:var(--pink);color:#fff;cursor:pointer;text-align:center;text-decoration:none;margin-top:8px}
+button.alt{background:#ffffff1c}button.blue{background:var(--blue)}.wa{background:#25d366;color:#062b14}
+button:disabled{opacity:.4}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.sel{outline:3px solid var(--gold)}
+.scores{display:flex;gap:8px;margin-bottom:12px}
+.pl{flex:1;background:var(--card);border-radius:14px;padding:10px;text-align:center;border:2px solid transparent}
+.pl.on{border-color:var(--gold)}.pl small{color:var(--mut);display:block}
+.carte{font-size:1.3rem;font-weight:600;text-align:center;padding:14px 4px}
+.tag{display:block;text-align:center;color:var(--gold);font-weight:700;text-transform:uppercase;font-size:.8rem;letter-spacing:.1em}
+.center{text-align:center}.mut{color:var(--mut);font-size:.9rem}
+#status{text-align:center;font-size:.85rem;color:var(--mut);margin-bottom:10px}
+#msgs{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+.m{padding:8px 12px;border-radius:14px;background:#ffffff18;align-self:flex-start;max-width:85%;overflow-wrap:anywhere}
+.m.me{background:var(--pink);align-self:flex-end}
+#toast{position:fixed;left:16px;right:16px;bottom:16px;max-width:428px;margin:auto;background:var(--gold);color:#241020;padding:14px;border-radius:14px;font-weight:600;z-index:9}
+.warn{border:2px solid var(--gold)}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="toast" class="hide" role="alert"></div>
+<main>
+<h1>💞 Action ou Vérité</h1>
+<p class="sub">Rien que vous deux, même à distance</p>
+<div id="status"></div>
+<div id="app"></div>
+<div id="chat" class="box hide">
+  <h2>💬 Discussion</h2>
+  <div id="msgs"></div>
+  <form id="cf" class="row" style="margin-top:10px">
+    <input id="ci" placeholder="Message…" maxlength="300" autocomplete="off" style="margin:0;flex:3">
+    <button style="margin:0">➤</button>
+  </form>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+// ===== CARTES : modifiez ou ajoutez les vôtres ici. {p} = prénom de l'autre =====
+const CARDS={
+doux:{nom:"😊 Complicité",
+v:["Quelle a été ta première impression de {p} ?","Quel est ton plus beau souvenir avec {p} ?","Qu'est-ce qui te fait toujours sourire ?","Quel est ton plus grand rêve ?","De quoi as-tu le plus peur ?","Quelle qualité admires-tu le plus chez {p} ?","Quel souvenir d'enfance n'as-tu jamais raconté à {p} ?","Quelle chanson te fait penser à {p} ?","Où te vois-tu dans cinq ans ?","Quelle est la chose la plus gênante qui te soit arrivée ?","Quel petit défaut as-tu du mal à avouer ?","Qu'est-ce qui te manque le plus quand vous êtes loin ?","Quel plat aimerais-tu partager avec {p} ?","Quelle est la dernière chose qui t'a fait pleurer ?","Quel surnom aimerais-tu recevoir ?"],
+a:["Envoie à {p} un vocal où tu chantes 20 secondes.","Envoie une photo de ce que tu vois en ce moment.","Imite {p} dans un message vocal.","Raconte une blague en vocal.","Dessine {p} sur un papier et envoie la photo.","Envoie ton selfie avec la pire grimace.","Décris {p} en trois emojis, puis explique-les.","Envoie la dernière photo amusante de ta galerie.","Dis « tu comptes pour moi » avec un accent drôle, en vocal.","Écris le prénom de {p} sur ta main et envoie la photo.","Invente un petit slogan publicitaire pour {p}.","Fais une danse de 10 secondes en vidéo."]},
+rom:{nom:"❤️ Romantique",
+v:["À quel moment as-tu su que {p} comptait pour toi ?","Quel est ton rendez-vous idéal avec {p} ?","Qu'aimes-tu le plus dans le regard ou le sourire de {p} ?","As-tu déjà ressenti de la jalousie à cause de {p} ? Raconte.","Quel geste de {p} fait battre ton cœur ?","Que ferais-tu en premier si vous vous retrouviez maintenant ?","Quelle promesse aimerais-tu faire à {p} ?","As-tu déjà rêvé de {p} ? Raconte.","Qu'est-ce que tu n'as jamais osé dire à {p} ?","Comment imagines-tu votre avenir ?","Quel voyage aimerais-tu faire à deux ?","Quelle attention aimerais-tu recevoir plus souvent ?","Qu'est-ce qui te rassure dans votre relation ?","Quel message de {p} as-tu relu plusieurs fois ?","En quoi {p} t'a rendu la vie plus belle ?"],
+a:["Envoie un vocal qui commence par « Ce que j'aime chez toi… ».","Écris un petit poème de quatre lignes pour {p}.","Envoie ton plus beau sourire en photo.","Cite trois raisons pour lesquelles {p} est unique.","Envoie une chanson qui parle de vous et explique ton choix.","Propose une date et un programme pour votre prochain rendez-vous.","Trace un cœur avec des objets autour de toi et envoie la photo.","Dis à {p} « bonne nuit » comme dans un film, en vocal.","Regarde {p} en appel vidéo pendant 30 secondes sans rire.","Écris à {p} le message que tu aimerais recevoir.","Raconte en vocal votre rencontre comme un conte de fées.","Choisis un nouveau surnom pour {p} et utilise-le jusqu'à la fin."]},
+coq:{nom:"🔥 Coquin",
+v:["Qu'est-ce qui te séduit le plus chez {p} ?","Quelle tenue de {p} te plaît le plus ?","Comment aimes-tu qu'on te séduise ?","À quoi ressemble ton baiser idéal ?","Quelle est la pensée la plus audacieuse que tu as eue pour {p} ?","Quel compliment te fait rougir ?","Quel parfum ou détail te fait craquer ?","Quelle partie du visage de {p} préfères-tu ?","As-tu déjà fait semblant de ne pas être sous le charme ?","Quelle ambiance rêves-tu pour une soirée à deux ?","Quel mot de {p} te fait de l'effet ?","Qu'as-tu envie que {p} te chuchote ?"],
+a:["Envoie un vocal avec ta voix la plus séduisante.","Fais un clin d'œil charmeur en vidéo.","Envoie un bisou en photo.","Écris le début d'un message pour faire craquer {p}.","Mets ta plus belle tenue et envoie une photo.","Chuchote en vocal ce qui te plaît chez {p}.","Fais ta meilleure démarche de mannequin en vidéo.","Décris en détail le premier câlin de vos retrouvailles.","Lance à {p} ta meilleure phrase de drague.","Envoie trois emojis qui disent ton envie du moment, sans expliquer."]}
+};
+const BROKERS=["wss://broker.emqx.io:8084/mqtt","wss://broker.hivemq.com:8884/mqtt"];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const rnd=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,"0")).join("");
+function msg(t){const e=$("#toast");e.textContent=t;e.classList.remove("hide");clearTimeout(msg.t);msg.t=setTimeout(()=>e.classList.add("hide"),9000)}
+// le lien d'invitation ne fonctionne que si la page est hébergée en ligne
+const enLigne=/^https?:$/.test(location.protocol)&&window.self===window.top;
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let me=store.get("av_id");if(!me){me=rnd(8);store.set("av_id",me)}
+let room,key,broker=0,cryptoKey,client,S=null,chat=[],lastSeen=0,online=false,pick="h",shown="";
+
+async function seal(o){const iv=crypto.getRandomValues(new Uint8Array(12));
+ const c=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},cryptoKey,new TextEncoder().encode(JSON.stringify(o))));
+ let s="";[...iv,...c].forEach(b=>s+=String.fromCharCode(b));return btoa(s)}
+async function unseal(t){const b=Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+ return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b.slice(0,12)},cryptoKey,b.slice(12))))}
+const topic=x=>"avdeux/"+room+"/"+x;
+async function send(x,o,retain){client.publish(topic(x),await seal(o),{qos:1,retain:!!retain})}
+function commit(){S.v++;store.set("av_s_"+room,S);send("etat",S,true);render()}
+
+async function connect(){
+ cryptoKey=await crypto.subtle.importKey("raw",Uint8Array.from(key.match(/../g),h=>parseInt(h,16)),"AES-GCM",false,["encrypt","decrypt"]);
+ S=store.get("av_s_"+room);chat=store.get("av_c_"+room)||[];
+ client=mqtt.connect(BROKERS[broker],{clientId:"av_"+rnd(6),reconnectPeriod:3000,connectTimeout:10000});
+ client.on("connect",()=>{online=true;client.subscribe(["etat","chat","ici"].map(topic),{qos:1},()=>{if(S)send("etat",S,true);ping()});status();render()});
+ client.on("close",()=>{online=false;status()});
+ client.on("message",async(t,p)=>{let d;try{d=await unseal(p.toString())}catch{return}
+  const k=t.split("/").pop();
+  if(k==="etat"){if(!S||d.v>S.v){S=d;store.set("av_s_"+room,S);render()}}
+  else if(d.from!==me&&S&&S.p.some(x=>x.id===d.from)){
+   if(k==="ici"){const was=alive();lastSeen=Date.now();if(!was){if(S)send("etat",S,true);ping()}status()}
+   else addMsg(d)}});
+ setInterval(()=>{ping();status()},5000);render();drawChat();
+}
+const ping=()=>online&&send("ici",{from:me});
+const alive=()=>Date.now()-lastSeen<16000;
+function status(){if(!room)return;const o=S&&S.p.find(x=>x.id!==me);
+ $("#status").textContent=!online?"🟠 Connexion en cours…":o?(alive()?"🟢 "+o.n+" est en ligne":"⚪ "+o.n+" est hors ligne"):"🟢 Connecté"}
+function addMsg(m){if(chat.some(x=>x.i===m.i))return;chat.push(m);chat=chat.slice(-60);store.set("av_c_"+room,chat);drawChat()}
+function drawChat(){$("#msgs").innerHTML=chat.map(m=>`<div class="m ${m.from===me?"me":""}">${esc(m.t)}</div>`).join("");$("#msgs").scrollTop=1e6}
+$("#cf").onsubmit=e=>{e.preventDefault();const t=$("#ci").value.trim();if(!t||!client)return;const m={i:rnd(6),from:me,t};$("#ci").value="";addMsg(m);send("chat",m)};
+
+const link=()=>location.href.split("#")[0]+"#"+room+"."+key+"."+broker;
+function draw(card){const L=CARDS[S.level];let pool=[...L[card],...S.perso.filter(c=>c.k===card).map(c=>c.t)];
+ let free=pool.filter(c=>!S.used.includes(c));
+ if(!free.length){S.used=S.used.filter(c=>!pool.includes(c));free=pool}
+ // les cartes personnelles passent en priorité
+ const mine=free.filter(c=>S.perso.some(x=>x.t===c));
+ const src=mine.length&&Math.random()<.5?mine:free;
+ const c=src[Math.random()*src.length|0];S.used.push(c);S.card={k:card,t:c}}
+function next(){S.turn=1-S.turn;S.card=null;S.answer="";S.round++}
+
+function render(){
+ const A=$("#app"),i=S?S.p.findIndex(x=>x.id===me):-1;
+ // ne pas effacer un texte en cours de saisie si rien n'a changé
+ const sig=JSON.stringify([room,S,i,pick]);if(sig===shown)return;shown=sig;
+ const keep={};A.querySelectorAll("input,textarea").forEach(e=>keep[e.id]=e.value);
+ $("#chat").classList.toggle("hide",!(S&&i>=0&&S.p.length===2));
+ if(!room){A.innerHTML=(enLigne?"":`<div class="box warn"><b>⚠️ Page pas encore en ligne</b><p class="mut">Tu l'ouvres depuis un fichier ou un aperçu : l'invitation ne peut pas fonctionner ici. Publie index.html sur GitHub Pages, puis ouvre l'adresse https://… dans Chrome ou Safari.</p></div>`)+`<div class="box"><h2>Créer notre partie</h2><input id="nom" placeholder="Ton prénom" maxlength="20">
+  <div class="row"><button class="blue ${pick==="h"?"sel":""}" data-a="g" data-v="h">👨 Homme</button><button class="${pick==="f"?"sel":""}" data-a="g" data-v="f">👩 Femme</button></div>
+  <button data-a="create">Créer et inviter 💌</button></div>`}
+ else if(!S){A.innerHTML=`<div class="box center">Recherche de la partie…<p class="mut">La personne qui t'invite doit avoir créé la partie.</p></div>`}
+ else if(i<0&&S.p.length<2){const g=S.p[0].g==="h"?"f":"h";A.innerHTML=`<div class="box"><h2>${esc(S.p[0].n)} t'invite à jouer 💌</h2><p class="mut">Tu joues en tant que ${g==="h"?"👨 homme":"👩 femme"}.</p><input id="nom" placeholder="Ton prénom" maxlength="20"><button data-a="join">Rejoindre</button></div>`}
+ else if(i<0){A.innerHTML=`<div class="box center">🔒 Cette partie est réservée à deux personnes.</div>`}
+ else if(S.p.length<2){const l=link();A.innerHTML=`<div class="box"><h2>Envoie ton invitation 💌</h2><input id="lien" readonly value="${esc(l)}">
+  <a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("Je t'invite à jouer à Action ou Vérité, rien que nous deux 💞\n"+l)}">Envoyer sur WhatsApp</a>
+  <button class="alt" data-a="copy">Copier le lien</button><p class="mut center" style="margin-top:10px">En attente de l'autre joueur…</p></div>`}
+ else{
+  const cur=S.p[S.turn],oth=S.p[1-S.turn],mine=S.turn===i,c=S.card;
+  let h=`<div class="scores">${S.p.map((p,j)=>`<div class="pl ${j===S.turn?"on":""}">${p.g==="h"?"👨":"👩"} <b>${esc(p.n)}</b><small>⭐ ${p.pts} · Jokers ${p.skip}</small></div>`).join("")}</div>
+  <div class="row" style="margin-bottom:12px">${Object.entries(CARDS).map(([k,v])=>`<button class="alt ${S.level===k?"sel":""}" style="font-size:.8rem;padding:10px 2px;margin:0" data-a="level" data-v="${k}" ${c?"disabled":""}>${v.nom}</button>`).join("")}</div><div class="box">`;
+  if(!c)h+=mine?`<h2 class="center">À toi de jouer !</h2><div class="row"><button class="blue" data-a="draw" data-v="v">🤫 Vérité</button><button data-a="draw" data-v="a">⚡ Action</button></div>`:`<p class="center">⏳ ${esc(cur.n)} choisit…</p>`;
+  else{h+=`<span class="tag">${c.k==="v"?"Vérité":"Action"} pour ${esc(cur.n)}</span><div class="carte">${esc(c.t.replaceAll("{p}",oth.n))}</div>`;
+   if(S.answer)h+=`<div class="m" style="margin:0 auto 8px">${esc(S.answer)}</div>`;
+   if(mine&&!S.answer)h+=`<textarea id="rep" rows="2" maxlength="500" placeholder="${c.k==="v"?"Ta réponse…":"Commentaire (photos et vocaux : sur WhatsApp)"}"></textarea><button data-a="answer">${c.k==="v"?"Envoyer ma réponse":"C'est fait ✅"}</button><button class="alt" data-a="skip" ${cur.skip?"":"disabled"}>Joker : changer de carte (${cur.skip})</button>`;
+   else if(mine)h+=`<p class="center mut">En attente de la validation de ${esc(oth.n)}…</p>`;
+   else if(S.answer)h+=`<button data-a="ok">Valider (+1 ⭐)</button><button class="alt" data-a="no">Passer sans point</button>`;
+   else h+=`<p class="center mut">⏳ ${esc(cur.n)} répond…</p>`}
+  h+=`</div><div class="box"><h2>✍️ Ma carte secrète</h2><p class="mut" style="margin-bottom:8px">Ajoute une question ou un défi : il pourra sortir au niveau actuel ou à un autre.</p><input id="perso" placeholder="Ta question ou ton défi" maxlength="200"><div class="row"><button class="alt" data-a="add" data-v="v">+ Vérité</button><button class="alt" data-a="add" data-v="a">+ Action</button></div></div>`;
+  A.innerHTML=h}
+ for(const id in keep){const e=document.getElementById(id);if(e&&!e.readOnly&&!(id==="rep"&&S.answer))e.value=keep[id]}
+ status();
+}
+
+$("#app").onclick=async e=>{const b=e.target.closest("[data-a]");if(!b||b.disabled)return;const a=b.dataset.a,v=b.dataset.v;
+ const i=S?S.p.findIndex(x=>x.id===me):-1,val=id=>(document.getElementById(id)?.value||"").trim();
+ if(a==="g"){pick=v;render()}
+ else if(a==="create"){const n=val("nom");if(!n)return msg("Écris ton prénom.");
+  if(!enLigne)return msg("Impossible d'inviter depuis un fichier ou un aperçu. Mets d'abord la page en ligne (GitHub Pages), puis ouvre son adresse https://");
+  room=rnd(10);key=rnd(32);
+  // choisit le premier serveur qui répond
+  b.disabled=true;b.textContent="Connexion…";
+  for(broker=0;broker<BROKERS.length;broker++){if(await test(BROKERS[broker]))break}
+  if(broker===BROKERS.length){room=null;b.disabled=false;b.textContent="Réessayer";return msg("Connexion impossible. Vérifie Internet.")}
+  history.replaceState(null,"",link());
+  store.set("av_s_"+room,{v:1,p:[{id:me,n,g:pick,pts:0,skip:3}],turn:0,level:"doux",card:null,answer:"",used:[],perso:[],round:1});connect()}
+ else if(a==="join"){const n=val("nom");if(!n)return msg("Écris ton prénom.");if(S.p.length>1)return;S.p.push({id:me,n,g:S.p[0].g==="h"?"f":"h",pts:0,skip:3});commit()}
+ else if(a==="copy"){try{await navigator.clipboard.writeText(link());b.textContent="Lien copié ✅"}catch{$("#lien").select()}}
+ else if(!online)msg("Pas de connexion pour le moment, patiente un instant.");
+ else if(a==="add"){const t=val("perso");if(!t)return;
+  // seul le joueur dont c'est le tour d'agir modifie la partie : évite les conflits
+  const actor=S.card&&S.answer?1-S.turn:S.turn;
+  if(i!==actor)return msg("Ajoute ta carte quand ce sera à toi d'agir.");
+  S.perso.push({k:v,t});document.getElementById("perso").value="";commit();msg("Carte ajoutée 🤫")}
+ else if(a==="level"){if(i!==S.turn)return msg("Le niveau se choisit pendant son propre tour.");S.level=v;commit()}
+ else if(a==="draw"&&i===S.turn&&!S.card){draw(v);commit()}
+ else if(a==="skip"&&i===S.turn&&S.p[i].skip){S.p[i].skip--;draw(S.card.k);commit()}
+ else if(a==="answer"&&i===S.turn){const t=val("rep");if(S.card.k==="v"&&!t)return msg("Écris ta réponse.");S.answer=t||"Défi relevé ✅";commit()}
+ else if((a==="ok"||a==="no")&&i!==S.turn&&S.answer){if(a==="ok")S.p[S.turn].pts++;next();commit()}
+};
+function test(url){return new Promise(ok=>{const c=mqtt.connect(url,{connectTimeout:7000,reconnectPeriod:0});let done=false;
+ const end=r=>{if(done)return;done=true;c.end(true);ok(r)};c.on("connect",()=>end(true));c.on("error",()=>end(false));c.on("close",()=>end(false));setTimeout(()=>end(false),8000)})}
+
+function start(){
+ if(!window.mqtt){$("#app").innerHTML='<div class="box center">Chargement impossible. Vérifie ta connexion puis recharge la page.</div>';return}
+ const m=location.hash.slice(1).match(/^([0-9a-f]{20})\.([0-9a-f]{64})\.([01])$/);
+ if(m){[,room,key]=m;broker=+m[3];connect()}else render();
+}
+start();
+addEventListener("hashchange",()=>location.reload());
+</script>
+</body>
+</html>
